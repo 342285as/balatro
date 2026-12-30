@@ -73,7 +73,14 @@ const jokerPool=[
  {name:'玻璃工匠',rarity:'rare',desc:'每張強化牌倍率 ×1.5',effect:'glass'},
  {name:'王牌導師',rarity:'rare',desc:'A 每張 +20 籌碼',effect:'ace'},
  {name:'連勝引擎',rarity:'rare',desc:'每次出牌倍率 +2（本局累積）',effect:'streak'},
- {name:'黃金之王',rarity:'legendary',desc:'每張金色牌 +$3，並 +10 籌碼',effect:'gold'}
+ {name:'黃金之王',rarity:'legendary',desc:'每張金色牌 +$3，並 +10 籌碼',effect:'gold'},
+ {name:'黑桃專家',rarity:'common',desc:'每張黑桃牌 +4 籌碼',effect:'spade'},
+ {name:'數字狂熱',rarity:'common',desc:'每張 2 至 10 點數牌 +3 籌碼',effect:'low'},
+ {name:'高牌獵人',rarity:'uncommon',desc:'高牌、一對倍率 +3',effect:'high'},
+ {name:'紅利印章',rarity:'uncommon',desc:'每次出牌額外獲得 $2',effect:'bonusCash'},
+ {name:'王牌軍團',rarity:'rare',desc:'每張 A +4 倍率',effect:'aceMult'},
+ {name:'幸運星',rarity:'rare',desc:'每張打出的牌 +2 倍率',effect:'lucky'},
+ {name:'收藏家',rarity:'legendary',desc:'每種不同花色 +8 籌碼',effect:'collector'}
 ];
 const consumables=[
  {name:'塔羅・強化',desc:'隨機將手牌一張升級為強化牌',use:g=>{if(!g.hand.length)return false;let c=g.hand[Math.floor(Math.random()*g.hand.length)];c.enh='glass';return true}},
@@ -101,11 +108,14 @@ function evaluate(cards){
 function play(){
  if(G.phase!=='play'||!G.selected.length)return;
  let cards=G.selected.map(i=>G.hand[i]);if(cards.length>5)return;
- let e=evaluate(cards),level=G.levels[e.type],chips=handBase[e.type]*level,mult=handMult[e.type]+(level-1)*.5;
- cards.forEach(c=>{chips+=c.value;if(c.enh==='gold')chips+=10;if(c.enh==='glass')mult*=1.5;if(c.enh==='steel')mult+=1;if(c.enh==='lucky'&&Math.random()<.25)mult+=8});
- G.jokers.forEach(j=>{switch(j.effect){case'number':chips+=cards.filter(c=>c.value<=10).length*4;break;case'red':mult+=cards.filter(c=>c.suit==='♥'||c.suit==='♦').length*3;break;case'pair':if([1,2,6].includes(e.type))mult+=4;break;case'straight':if([4,8,9].includes(e.type))mult+=5;break;case'flush':if([5,8,9].includes(e.type))mult+=4;break;case'glass':mult*=1+cards.filter(c=>c.enh).length*.5;break;case'ace':chips+=cards.filter(c=>c.value===14).length*20;break;case'streak':mult+=G.streak*2;break;case'gold':chips+=cards.filter(c=>c.enh==='gold').length*10;G.money+=cards.filter(c=>c.enh==='gold').length*3;break;case'cash':G.money++;break}});
+ let e=evaluate(cards),level=G.levels[e.type],baseChips=handBase[e.type]*level,cardChips=cards.reduce((n,c)=>n+c.value+(c.enh==='gold'?10:0),0),chips=baseChips+cardChips,mult=handMult[e.type]+(level-1)*.5;
+ let detail=[`牌型基礎 ${baseChips}`,`牌面籌碼 ${cardChips}`];
+ let enhancementMult=0;cards.forEach(c=>{if(c.enh==='glass'){mult*=1.5;enhancementMult++}if(c.enh==='steel')mult+=1;if(c.enh==='lucky'&&Math.random()<.25)mult+=8});
+ if(enhancementMult)detail.push(`玻璃強化 ×1.5（${enhancementMult} 張）`);
+ let beforeJokerChips=chips,beforeJokerMult=mult;G.jokers.forEach(j=>{switch(j.effect){case'number':chips+=cards.filter(c=>c.value<=10).length*4;break;case'red':mult+=cards.filter(c=>c.suit==='♥'||c.suit==='♦').length*3;break;case'pair':if([1,2,6].includes(e.type))mult+=4;break;case'straight':if([4,8,9].includes(e.type))mult+=5;break;case'flush':if([5,8,9].includes(e.type))mult+=4;break;case'glass':mult*=1+cards.filter(c=>c.enh).length*.5;break;case'ace':chips+=cards.filter(c=>c.value===14).length*20;break;case'streak':mult+=G.streak*2;break;case'gold':chips+=cards.filter(c=>c.enh==='gold').length*10;G.money+=cards.filter(c=>c.enh==='gold').length*3;break;case'cash':G.money++;break;case'spade':chips+=cards.filter(c=>c.suit==='♠').length*4;break;case'low':chips+=cards.filter(c=>c.value<=10).length*3;break;case'high':if(e.type<=1)mult+=3;break;case'bonusCash':G.money+=2;break;case'aceMult':mult+=cards.filter(c=>c.value===14).length*4;break;case'lucky':mult+=cards.length*2;break;case'collector':chips+=new Set(cards.map(c=>c.suit)).size*8;break}});
+ if(chips!==beforeJokerChips)detail.push(`小丑牌籌碼 +${chips-beforeJokerChips}`);if(mult!==beforeJokerMult)detail.push(`小丑牌倍率變化 ${(mult-beforeJokerMult)>=0?'+':''}${(mult-beforeJokerMult).toFixed(1)}`);detail.push(`最終計算：${chips} × ${mult.toFixed(1)} = ${Math.floor(chips*mult).toLocaleString()}`);
  G.handHistory=G.handHistory||Array(10).fill(0);G.recentHands=G.recentHands||[];G.handHistory[e.type]=(G.handHistory[e.type]||0)+1;G.recentHands.unshift(handNames[e.type]);G.recentHands=G.recentHands.slice(0,6);G.streak++;let gained=Math.floor(chips*mult);G.score+=gained;G.best=Math.max(G.best,G.score);
- let desc=`${handNames[e.type]} Lv.${level}：${chips} × ${mult.toFixed(1)} = ${gained.toLocaleString()} 分`;
+ let desc=`${handNames[e.type]} Lv.${level}：${chips} × ${mult.toFixed(1)} = ${gained.toLocaleString()} 分｜${detail.join('；')}`;
  cards.forEach(c=>G.discard.push(c));G.hand=G.hand.filter((_,i)=>!G.selected.includes(i));G.selected=[];G.hands--;draw(G,8-G.hand.length);playSound(520);
  log(desc);
  if(G.score>=target()){G.phase='cleared';G.money+=G.hands*2+3;G.roundsWon++;$('shopbtn').style.display='inline-block';log(desc+'｜達成目標！獲得獎勵，前往商店。')}
@@ -131,13 +141,18 @@ function playSound(f){if(!sound)return;try{audioCtx=audioCtx||new(window.AudioCo
 function show(title,body){$('modaltitle').textContent=title;$('modalbody').innerHTML=body;$('overlay').style.display='flex'}
 function shop(){
  let entries=[];
- for(let i=0;i<3;i++){let j=jokerPool[Math.floor(Math.random()*jokerPool.length)];entries.push({kind:'joker',item:j,price:j.rarity==='legendary'?10:j.rarity==='rare'?8:j.rarity==='uncommon'?6:4})}
+ const owned=new Set(G.jokers.map(j=>j.name));
+ const available=jokerPool.filter(j=>!owned.has(j.name));
+ shuffle(available);
+ available.slice(0,3).forEach(j=>entries.push({kind:'joker',item:j,price:j.rarity==='legendary'?10:j.rarity==='rare'?8:j.rarity==='uncommon'?6:4}));
  for(let i=0;i<2;i++){let c=consumables[Math.floor(Math.random()*consumables.length)];entries.push({kind:'consumable',item:c,price:3})}
  entries.push({kind:'upgrade',item:{name:'牌型研習',desc:'隨機牌型等級 +1'},price:5});
- let body='<div class="shopgrid">'+entries.map((x,i)=>`<div class="shopitem"><strong>${x.item.name}</strong><small>${x.item.desc}</small><span class="badge">${x.kind==='joker'?'小丑牌':x.kind==='upgrade'?'升級':'消耗品'}</span><b>$${x.price}</b><button onclick="buy(${i})" ${G.money<x.price?'disabled':''}>購買</button></div>`).join('')+'</div><div class="modalactions"><button onclick="rerollShop()">刷新商店（$2）</button><button onclick="finishShop()">離開商店</button></div>';
+ entries.push({kind:'pack',item:{name:'神秘補給包',desc:'開啟後隨機獲得一張未持有的小丑牌或一個消耗品'},price:7});
+ const cards=kind=>entries.map((x,i)=>({x,i})).filter(o=>o.x.kind===kind).map(({x,i})=>`<div class="shopitem"><strong>${x.item.name}</strong><small>${x.item.desc}</small><span class="badge">${x.kind==='joker'?'小丑牌':x.kind==='consumable'?'消耗品':x.kind==='pack'?'禮包':'升級'}</span><b>$${x.price}</b><button onclick="buy(${i})" ${G.money<x.price?'disabled':''}>購買</button></div>`).join('');
+ let body='<h3>小丑牌</h3><div class="shopgrid">'+(cards('joker')||'<div class="sub">沒有可購買的未持有小丑牌。</div>')+'</div><h3 style="margin-top:16px">消耗品</h3><div class="shopgrid">'+cards('consumable')+'</div><h3 style="margin-top:16px">升級與禮包</h3><div class="shopgrid">'+cards('upgrade')+cards('pack')+'</div><div class="modalactions"><button onclick="rerollShop()">刷新商店（$2）</button><button onclick="finishShop()">離開商店</button></div>';
  window.shopEntries=entries;show('商店',body);
 }
-window.buy=i=>{let x=window.shopEntries[i];if(!x||G.money<x.price)return;if(x.kind==='joker'){if(G.jokers.length>=5){alert('小丑牌已滿，請先出售一張。');return}G.jokers.push(x.item)}else if(x.kind==='consumable'){if(G.items.length>=2){alert('消耗品欄位已滿。');return}G.items.push(x.item)}else{let n=Math.floor(Math.random()*10);G.levels[n]++}G.money-=x.price;render();shop()};
+window.buy=i=>{let x=window.shopEntries[i];if(!x||G.money<x.price)return;if(x.kind==='joker'){if(G.jokers.some(j=>j.name===x.item.name)){alert('已經持有這張小丑牌，不能重複購買。');return}if(G.jokers.length>=5){alert('小丑牌已滿，請先出售一張。');return}G.jokers.push(x.item)}else if(x.kind==='consumable'){if(G.items.length>=2){alert('消耗品欄位已滿。');return}G.items.push(x.item)}else if(x.kind==='pack'){let pool=jokerPool.filter(j=>!G.jokers.some(o=>o.name===j.name));if(pool.length&&G.jokers.length<5&&Math.random()<.5){let j=pool[Math.floor(Math.random()*pool.length)];G.jokers.push(j);alert('禮包開出小丑牌：'+j.name)}else{let c=consumables[Math.floor(Math.random()*consumables.length)];if(G.items.length<2){G.items.push(c);alert('禮包開出消耗品：'+c.name)}else{G.money+=2;alert('消耗品欄已滿，改退還 $2')}}}else{let n=Math.floor(Math.random()*10);G.levels[n]++}G.money-=x.price;render();shop()};
 window.rerollShop=()=>{if(G.money<2)return;G.money-=2;render();shop()};
 window.finishShop=()=>{$('overlay').style.display='none';nextRound()};
 function save(){try{localStorage.setItem('pokerRogueSave',JSON.stringify(G));log('已儲存本局進度。')}catch(e){log('儲存失敗：瀏覽器可能限制本機儲存。')}}
