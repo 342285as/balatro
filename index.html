@@ -47,7 +47,7 @@ h2,h3{margin:0 0 10px}h2{font-size:18px}h3{font-size:15px;color:var(--gold)}.sub
    <div class="controls"><button id="shopbtn" class="good" style="display:none">進入商店</button><button id="newbtn" class="quiet">重新開始</button><button id="savebtn" class="quiet">儲存</button><button id="loadbtn" class="quiet">讀取</button></div>
   </main>
   <aside class="side">
-   <section><h3>小丑牌（被動效果）</h3><div class="jokergrid" id="jokers"></div><div class="sub" style="margin-top:7px">最多持有 5 張；效果會在出牌時計算。</div></section>
+   <section><h3>小丑牌（被動效果）</h3><div class="jokergrid" id="jokers"></div><div class="sub" style="margin-top:7px">最多持有 5 張；可隨時出售換取金幣。</div></section>
    <section><h3>牌型等級</h3><div id="levels" class="sub"></div></section>
    <section><h3>本局資訊</h3><div class="sub" id="runinfo">完成 4 個底注，擊敗最終 Boss！</div><div class="controls" style="justify-content:flex-start"><button id="helpbtn" class="quiet">玩法說明</button></div></section>
   </aside>
@@ -133,7 +133,7 @@ function render(){
  $('roundhint').textContent=G.blind===2?'Boss 盲注：本關目標較高，善用小丑牌！':'打出牌型，達成目標分數即可過關。';
  $('hand').innerHTML='';G.hand.forEach((c,i)=>{let d=document.createElement('div');d.className='playing-card '+(('♥♦'.includes(c.suit))?'red ':'')+(G.selected.includes(i)?'selected ':'')+(c.enh?c.enh+' enhanced':'');d.innerHTML=`<div class="rank">${c.rank}<small>${c.suit}</small></div><div class="suit">${c.suit}</div><div class="bottom rank">${c.rank}<small>${c.suit}</small></div>${c.enh?`<div class="tag">${c.enh.toUpperCase()}</div>`:''}`;d.onclick=()=>{if(G.phase!=='play')return;let k=G.selected.indexOf(i);if(k>=0)G.selected.splice(k,1);else if(G.selected.length<5)G.selected.push(i);render()};$('hand').appendChild(d)});
  $('playbtn').disabled=G.phase!=='play'||!G.selected.length;$('discardbtn').disabled=G.phase!=='play'||!G.selected.length||G.discards<=0;
- $('jokers').innerHTML=G.jokers.length?G.jokers.map(j=>`<div class="joker"><strong>${j.name}</strong><small>${j.desc}</small><span class="badge ${j.rarity}">${j.rarity}</span></div>`).join(''):'<div class="sub">尚未取得小丑牌。</div>';
+ $('jokers').innerHTML=G.jokers.length?G.jokers.map((j,i)=>`<div class="joker"><strong>${j.name}</strong><small>${j.desc}</small><span class="badge ${j.rarity}">${j.rarity}</span><button class="quiet" style="width:100%;padding:5px 7px;margin-top:7px;font-size:11px" onclick="sellJoker(${i})">出售 +${sellPrice(j)}</button></div>`).join(''):'<div class="sub">尚未取得小丑牌。</div>';
  $('levels').innerHTML=handNames.map((n,i)=>`${n}：Lv.${G.levels[i]}`).join('　｜　');G.handHistory=G.handHistory||Array(10).fill(0);G.recentHands=G.recentHands||[];let played=handNames.map((n,i)=>({name:n,count:G.handHistory[i]||0})).filter(x=>x.count>0);$('handhistory').innerHTML=played.length?'<div class="history-list">'+played.map(x=>`<span class="history-chip">${x.name} <b>×${x.count}</b></span>`).join('')+'</div><div class="history-recent">最近：'+(G.recentHands.length?G.recentHands.join(' → '):'尚無紀錄')+'</div>':'尚未打出任何牌型。';$('runinfo').textContent=`已通過 ${G.roundsWon} 個盲注。剩餘牌堆 ${G.deck.length} 張、棄牌堆 ${G.discard.length} 張。`;
 }
 function log(s){$('log').textContent=s}
@@ -153,12 +153,12 @@ function shop(){
  window.shopEntries=entries;show('商店',body);
 }
 window.buy=i=>{let x=window.shopEntries[i];if(!x||G.money<x.price)return;if(x.kind==='joker'){if(G.jokers.some(j=>j.name===x.item.name)){alert('已經持有這張小丑牌，不能重複購買。');return}if(G.jokers.length>=5){alert('小丑牌已滿，請先出售一張。');return}G.jokers.push(x.item)}else if(x.kind==='consumable'){if(G.items.length>=2){alert('消耗品欄位已滿。');return}G.items.push(x.item)}else if(x.kind==='pack'){let pool=jokerPool.filter(j=>!G.jokers.some(o=>o.name===j.name));if(pool.length&&G.jokers.length<5&&Math.random()<.5){let j=pool[Math.floor(Math.random()*pool.length)];G.jokers.push(j);alert('禮包開出小丑牌：'+j.name)}else{let c=consumables[Math.floor(Math.random()*consumables.length)];if(G.items.length<2){G.items.push(c);alert('禮包開出消耗品：'+c.name)}else{G.money+=2;alert('消耗品欄已滿，改退還 $2')}}}else{let n=Math.floor(Math.random()*10);G.levels[n]++}G.money-=x.price;render();shop()};
-window.rerollShop=()=>{if(G.money<2)return;G.money-=2;render();shop()};
+function sellPrice(j){return ({common:2,uncommon:3,rare:4,legendary:5}[j.rarity]||2)}\nwindow.sellJoker=i=>{if(!G.jokers||!G.jokers[i])return;let j=G.jokers[i],gain=sellPrice(j);if(!confirm(`確定出售「${j.name}」並獲得 ${gain}？`))return;G.jokers.splice(i,1);G.money+=gain;render();if($('overlay').style.display==='flex'&&$('modaltitle').textContent==='商店')shop();else log(`已出售「${j.name}」，獲得 ${gain}。`)};\nwindow.rerollShop=()=>{if(G.money<2)return;G.money-=2;render();shop()};
 window.finishShop=()=>{$('overlay').style.display='none';nextRound()};
 function save(){try{localStorage.setItem('pokerRogueSave',JSON.stringify(G));log('已儲存本局進度。')}catch(e){log('儲存失敗：瀏覽器可能限制本機儲存。')}}
 function load(){try{let x=JSON.parse(localStorage.getItem('pokerRogueSave'));if(!x)throw 0;G=x;G.handHistory=G.handHistory||Array(10).fill(0);G.recentHands=G.recentHands||[];render();log('已讀取存檔。')}catch(e){log('找不到有效存檔。')}}
 $('playbtn').onclick=play;$('discardbtn').onclick=discard;$('sortbtn').onclick=()=>{G.hand.sort((a,b)=>a.value-b.value||suitValue[a.suit]-suitValue[b.suit]);G.selected=[];render()};$('shopbtn').onclick=shop;$('newbtn').onclick=()=>{if(confirm('確定重新開始？目前進度不會保留。'))fresh()};$('savebtn').onclick=save;$('loadbtn').onclick=load;$('closemodal').onclick=()=>$('overlay').style.display='none';$('soundbtn').onclick=()=>{sound=!sound;$('soundbtn').textContent='音效：'+(sound?'開':'關')};
-$('helpbtn').onclick=()=>show('玩法說明',`<p>1. 從手牌選擇最多 5 張，按「出牌」計算牌型分數。</p><p>2. 每關有 4 次出牌與 3 次棄牌機會。分數達標即可過關，剩餘出牌次數會轉成金幣獎勵。</p><p>3. 盲注順序為小盲注、大盲注、Boss 盲注；每三關進入下一底注。</p><p>4. 商店可購買小丑牌、消耗品或隨機牌型升級。小丑牌效果會疊加。</p><p>5. 強化牌：玻璃牌提高倍率、鋼鐵牌增加倍率、金色牌增加籌碼並在黃金之王加成下產生金幣；幸運牌有機率大幅加倍率。</p><p>6. 本機儲存只保存在目前瀏覽器。完成第 4 底注即可通關。</p>`);
+$('helpbtn').onclick=()=>show('玩法說明',`<p>1. 從手牌選擇最多 5 張，按「出牌」計算牌型分數。</p><p>2. 每關有 4 次出牌與 3 次棄牌機會。分數達標即可過關，剩餘出牌次數會轉成金幣獎勵。</p><p>3. 盲注順序為小盲注、大盲注、Boss 盲注；每三關進入下一底注。</p><p>4. 商店可購買小丑牌、消耗品或隨機牌型升級。小丑牌效果會疊加；在小丑牌欄位按「出售」可換取金幣（普通 $2、非凡 $3、稀有 $4、傳說 $5）。</p><p>5. 強化牌：玻璃牌提高倍率、鋼鐵牌增加倍率、金色牌增加籌碼並在黃金之王加成下產生金幣；幸運牌有機率大幅加倍率。</p><p>6. 本機儲存只保存在目前瀏覽器。完成第 4 底注即可通關。</p>`);
 fresh();
 })();
 </script>
